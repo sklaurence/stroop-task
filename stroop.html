@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Stroop Task</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    text-align: center;
+    background-color: #f5f5f5;
+  }
+  #stimulus {
+    font-size: 64px;
+    margin-top: 150px;
+  }
+  #fixation {
+    font-size: 48px;
+    margin-top: 150px;
+  }
+  #instructions {
+    width: 60%;
+    margin: 100px auto;
+    font-size: 20px;
+  }
+  #startBtn {
+    font-size: 20px;
+    padding: 10px 20px;
+  }
+</style>
+</head>
+<body>
+
+<div id="instructions">
+  <h2>Stroop Task</h2>
+  <p>
+    In this task, you’ll see color words (e.g., RED, BLUE) displayed in colored text.<br>
+    Press the key corresponding to the <strong>color of the ink</strong>, not the word meaning.
+  </p>
+  <ul style="text-align:left; display:inline-block;">
+    <li>Press <b>R</b> for RED</li>
+    <li>Press <b>G</b> for GREEN</li>
+    <li>Press <b>B</b> for BLUE</li>
+    <li>Press <b>Y</b> for YELLOW</li>
+  </ul>
+  <p>Press the button below to begin. There will be 4 practice trials, followed by 2 blocks of 64 trials.</p>
+  <p>Enter your Participant ID: <input type="text" id="participantID"></p>
+  <button id="startBtn">Start</button>
+</div>
+
+<div id="fixation" style="display:none;">+</div>
+<div id="stimulus" style="display:none;"></div>
+
+<script>
+const colors = ["RED", "GREEN", "BLUE", "YELLOW"];
+const colorValues = ["red", "green", "blue", "yellow"];
+let participantID = "";
+let block = 0;
+let trialIndex = 0;
+let startTime;
+let data = [];
+
+// Generate trials (half congruent, half incongruent)
+function generateTrials(numTrials) {
+  let trials = [];
+  for (let i = 0; i < numTrials / 2; i++) {
+    // Congruent
+    let idx = Math.floor(Math.random() * colors.length);
+    trials.push({ word: colors[idx], color: colorValues[idx], congruent: true });
+    // Incongruent
+    let incongruentIdx;
+    do {
+      incongruentIdx = Math.floor(Math.random() * colors.length);
+    } while (incongruentIdx === idx);
+    trials.push({ word: colors[idx], color: colorValues[incongruentIdx], congruent: false });
+  }
+  return shuffle(trials);
+}
+
+// Fisher–Yates shuffle
+function shuffle(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}
+
+let practiceTrials = generateTrials(4);
+let block1 = generateTrials(64);
+let block2 = generateTrials(64);
+
+let currentTrials = [];
+
+document.getElementById("startBtn").onclick = () => {
+  participantID = document.getElementById("participantID").value.trim();
+  if (participantID === "") {
+    alert("Please enter a Participant ID.");
+    return;
+  }
+  document.getElementById("instructions").style.display = "none";
+  currentTrials = practiceTrials;
+  trialIndex = 0;
+  block = 0;
+  runTrial();
+};
+
+function runTrial() {
+  if (trialIndex >= currentTrials.length) {
+    // Block finished
+    if (block === 0) {
+      alert("Practice complete. Press OK to begin Block 1.");
+      currentTrials = block1;
+      block = 1;
+      trialIndex = 0;
+      runTrial();
+    } else if (block === 1) {
+      alert("Block 1 complete. Press OK to begin Block 2.");
+      currentTrials = block2;
+      block = 2;
+      trialIndex = 0;
+      runTrial();
+    } else {
+      endExperiment();
+    }
+    return;
+  }
+
+  document.getElementById("fixation").style.display = "block";
+  document.getElementById("stimulus").style.display = "none";
+
+  setTimeout(() => {
+    showStimulus();
+  }, 500);
+}
+
+function showStimulus() {
+  const stim = currentTrials[trialIndex];
+  const stimDiv = document.getElementById("stimulus");
+  document.getElementById("fixation").style.display = "none";
+  stimDiv.style.display = "block";
+  stimDiv.style.color = stim.color;
+  stimDiv.textContent = stim.word;
+  startTime = performance.now();
+
+  window.onkeydown = handleResponse;
+}
+
+function handleResponse(e) {
+  const key = e.key.toUpperCase();
+  const stim = currentTrials[trialIndex];
+  const colorMap = { R: "red", G: "green", B: "blue", Y: "yellow" };
+  if (!colorMap[key]) return; // ignore other keys
+
+  const rt = performance.now() - startTime;
+  const correct = colorMap[key] === stim.color ? 1 : 0;
+
+  data.push({
+    participantID,
+    block,
+    trial: trialIndex + 1,
+    word: stim.word,
+    color: stim.color,
+    congruent: stim.congruent,
+    responseKey: key,
+    correct,
+    rt: Math.round(rt)
+  });
+
+  window.onkeydown = null;
+  trialIndex++;
+  runTrial();
+}
+
+function endExperiment() {
+  document.getElementById("stimulus").style.display = "none";
+  document.body.innerHTML = "<h2>Thank you for participating!</h2><p>Your data will now download automatically.</p>";
+  downloadCSV();
+}
+
+function downloadCSV() {
+  const header = Object.keys(data[0]).join(",");
+  const rows = data.map(obj => Object.values(obj).join(","));
+  const csv = [header, ...rows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `stroop_${participantID}.csv`;
+  a.click();
+}
+</script>
+
+</body>
+</html>
+
